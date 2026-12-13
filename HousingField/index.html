@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scalar Field Simulator: MTR &amp; House Prices</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        canvas {
+            background-color: #1e293b;
+            border-radius: 0.5rem;
+            box-shadow: inset 0 2px 6px 0 rgb(0 0 0 / 0.35);
+            width: 100%;
+            height: auto;
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            touch-action: none;
+        }
+        /* Custom range slider styling matching reference template */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+        }
+        input[type=range]::-moz-range-thumb {
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #475569;
+            border-radius: 2px;
+        }
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #475569;
+            border-radius: 2px;
+        }
+        .pixel-font {
+            font-family: 'Courier New', Courier, monospace;
+            letter-spacing: 0.03em;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <div class="max-w-6xl w-full">
+        <!-- Back Navigation -->
+        <div class="mb-2 md:mb-6">
+            <a href="../" class="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-xs md:text-sm font-bold bg-slate-800 py-2 px-4 rounded-lg border border-slate-700 shadow-md hover:bg-slate-700">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Back to Home
+            </a>
+        </div>
+
+        <!-- Header -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-white mb-2">Scalar Field Simulator: MTR &amp; House Prices</h1>
+            <p class="text-slate-400 max-w-2xl mx-auto text-sm md:text-base">
+                Explore an <span class="text-sky-400 font-semibold">inverse-square law field</span> (<span class="font-mono text-sky-300">&Delta;P = &plusmn;k / r&sup2;</span>) using a pixel city. Place <span class="text-rose-400 font-semibold">MTR Stations (+k)</span> and <span class="text-lime-400 font-semibold">Garbage Dumps (-k)</span> to observe <span class="font-mono text-amber-300">1/r&sup2;</span> falloff, unconstrained superposition, and dipole cancellation.
+            </p>
+        </header>
+
+        <!-- Main Interactive Simulator Card -->
+        <div class="bg-slate-800 rounded-xl p-4 sm:p-6 shadow-xl mb-8 border border-slate-700">
+
+            <!-- Top Controls Row: Tools, Sliders, Actions -->
+            <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 mb-5 pb-5 border-b border-slate-700/80">
+                <!-- Mode Selector Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="modeAddBtn" class="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors shadow-lg shadow-rose-500/25 border border-rose-400/40 flex items-center justify-center gap-1.5">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-white"></span>
+                        Add MTR
+                    </button>
+                    <button id="modeAddDumpBtn" class="flex-1 sm:flex-none bg-slate-700 hover:bg-slate-600 text-slate-200 px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors border border-slate-600 flex items-center justify-center gap-1.5">
+                        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-lime-400"></span>
+                        Add Dump
+                    </button>
+                    <button id="modeRemoveBtn" class="flex-1 sm:flex-none bg-slate-700 hover:bg-slate-600 text-slate-200 px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors border border-slate-600 flex items-center justify-center gap-1.5">
+                        Remove
+                    </button>
+                    <button id="modeProbeBtn" class="flex-1 sm:flex-none bg-slate-700 hover:bg-slate-600 text-slate-200 px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors border border-slate-600 flex items-center justify-center gap-1.5">
+                        Inspect
+                    </button>
+                </div>
+
+                <!-- Field Parameter Sliders -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <label for="radiusSlider" class="text-slate-300 font-semibold">Cutoff Radius (R)</label>
+                            <span id="radiusValue" class="text-sky-400 font-mono font-bold">8 blocks</span>
+                        </div>
+                        <input type="range" id="radiusSlider" min="2" max="12" step="1" value="8">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <label for="powerSlider" class="text-slate-300 font-semibold">MTR Boost (+k)</label>
+                            <span id="powerValue" class="text-amber-400 font-mono font-bold">+$1.6M @ r=1</span>
+                        </div>
+                        <input type="range" id="powerSlider" min="400" max="2400" step="200" value="1600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <label for="dumpPowerSlider" class="text-slate-300 font-semibold">Dump Penalty (-k)</label>
+                            <span id="dumpPowerValue" class="text-lime-400 font-mono font-bold">-$800k @ r=1</span>
+                        </div>
+                        <input type="range" id="dumpPowerSlider" min="200" max="1600" step="200" value="800">
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex items-center gap-2">
+                    <button id="demoBtn" class="flex-1 xl:flex-none bg-sky-600 hover:bg-sky-500 text-white px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors shadow-md shadow-sky-500/20">
+                        Demo Hub
+                    </button>
+                    <button id="dipoleBtn" class="flex-1 xl:flex-none bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors shadow-md shadow-indigo-500/20">
+                        Dipole Demo
+                    </button>
+                    <button id="resetBtn" class="flex-1 xl:flex-none bg-slate-600 hover:bg-slate-500 text-white px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Visual Layer Toggles + Status Banner -->
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-slate-400 font-semibold mr-1">Field Layers:</span>
+                    <button id="toggleHeatmapBtn" class="px-3 py-1.5 rounded-md font-semibold bg-emerald-600/20 text-emerald-300 border border-emerald-500/50 transition-colors">
+                        Heatmap: ON
+                    </button>
+                    <button id="toggleContoursBtn" class="px-3 py-1.5 rounded-md font-semibold bg-amber-600/20 text-amber-300 border border-amber-500/50 transition-colors">
+                        1/r&sup2; Rings: ON
+                    </button>
+                    <button id="toggleVectorsBtn" class="px-3 py-1.5 rounded-md font-semibold bg-slate-700/60 text-slate-400 border border-slate-600 transition-colors">
+                        Gradient (&nabla;P): OFF
+                    </button>
+                    <button id="toggleLinesBtn" class="px-3 py-1.5 rounded-md font-semibold bg-rose-600/20 text-rose-300 border border-rose-500/50 transition-colors">
+                        MTR Lines: ON
+                    </button>
+                </div>
+                <div id="statusMessage" class="text-xs text-sky-300 font-medium bg-slate-900/70 px-3 py-1.5 rounded-md border border-slate-700">
+                    Click or tap any city block to build an MTR station!
+                </div>
+            </div>
+
+            <!-- Pixel City Simulation Canvas -->
+            <div class="relative w-full rounded-lg overflow-hidden border-2 border-slate-600 bg-slate-900">
+                <canvas id="cityCanvas" width="768" height="448"></canvas>
+            </div>
+
+            <!-- Live Field Telemetry Bar -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+                <div class="bg-slate-900/70 border border-slate-700/80 rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">MTR / Dumps</div>
+                    <div id="statStations" class="text-lg sm:text-xl font-bold text-rose-400 pixel-font">0 / 0</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/80 rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">City Avg Price</div>
+                    <div id="statAvg" class="text-lg sm:text-xl font-bold text-sky-300 pixel-font">$500k</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/80 rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Min / Peak Price</div>
+                    <div id="statPeak" class="text-base sm:text-lg font-bold text-amber-300 pixel-font">$500k / $500k</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/80 rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Inspected Tile</div>
+                    <div id="statProbe" class="text-sm sm:text-base font-bold text-emerald-300 pixel-font truncate">Hover / Tap City</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Legend & Physics Explanation Section -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-slate-300">
+            <!-- Color & Pixel Building Legend -->
+            <div class="bg-slate-800/60 p-5 rounded-xl border border-slate-700/60 space-y-3">
+                <strong class="text-white text-base block">Field &amp; Building Legend</strong>
+                <div class="space-y-2 text-xs sm:text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-indigo-500 border border-indigo-300/40 shrink-0"></span>
+                        <span><strong>&lt; $420k</strong> &ndash; Run-Down Shack (-Field)</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-blue-500 border border-blue-300/40 shrink-0"></span>
+                        <span><strong>$500k</strong> &ndash; Plain Cottage (Base Field)</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-emerald-400 border border-emerald-200/40 shrink-0"></span>
+                        <span><strong>$580k&ndash;$800k</strong> &ndash; Townhouse</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-yellow-400 border border-yellow-200/40 shrink-0"></span>
+                        <span><strong>$800k&ndash;$1.2M</strong> &ndash; Mid-Rise Apt</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-orange-500 border border-orange-300/40 shrink-0"></span>
+                        <span><strong>$1.2M&ndash;$1.8M</strong> &ndash; High-Rise Tower</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-block w-3.5 h-3.5 rounded-sm bg-rose-500 border border-rose-300/40 shrink-0"></span>
+                        <span><strong>$1.8M+</strong> &ndash; Luxury Skyscraper</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 pt-1 border-t border-slate-700">
+                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-rose-600 text-white text-[10px] font-bold shrink-0">M</span>
+                        <span><strong>MTR Station</strong> &ndash; Positive Source (+k)</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-lime-600 text-white text-[10px] font-bold shrink-0">!</span>
+                        <span><strong>Garbage Dump</strong> &ndash; Negative Sink (-k)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Physics Analogy Explanation -->
+            <div class="bg-slate-800/60 p-5 rounded-xl border border-slate-700/60 md:col-span-2 space-y-3">
+                <strong class="text-white text-base block">How Does a City Model Positive &amp; Negative Fields?</strong>
+                <p class="leading-relaxed">
+                    In physics, a <strong class="text-sky-400">scalar field</strong> assigns a numerical value (like electric potential or gravitational potential) to every point in space. Here, every city block has a house price starting at a uniform baseline of <strong>$500k</strong>.
+                </p>
+                <p class="leading-relaxed">
+                    An <strong class="text-rose-400">MTR station (+k)</strong> acts like a positive source, raising nearby prices by <strong>+k / r&sup2;</strong>. A <strong class="text-lime-400">Garbage Dump (-k)</strong> acts like a negative sink, depressing nearby prices by <strong>-k / r&sup2;</strong> with no artificial floor or ceiling. Doubling distance from 1 to 2 blocks cuts either effect to <strong>1/4</strong>, and tripling cuts it to <strong>1/9</strong>.
+                </p>
+                <p class="leading-relaxed">
+                    Click <strong>Dipole Demo</strong> to place an MTR station and a Garbage Dump across town: their fields add algebraically by <strong class="text-amber-400">Superposition</strong>, partially cancelling in the middle, while <strong class="text-sky-300">Gradient (&nabla;P)</strong> arrows point away from the dump and toward the station!
+                </p>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="mt-20 text-center text-slate-500 text-sm">
+            <p>Built for interactive science education.</p>
+            <p>Generated by Gemini Pro 3.0 | Prepared By Justin Chui.</p>
+        </footer>
+    </div>
+
+    <script>
+        // =========================================================================
+        // PIXEL CITY SCALAR FIELD SIMULATOR (INVERSE-SQUARE LAW: ΔP = ±k / r^2)
+        // =========================================================================
+
+        const canvas = document.getElementById('cityCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Grid Dimensions (24 cols x 14 rows at 32px per tile = 768x448 logical px)
+        const COLS = 24;
+        const ROWS = 14;
+        const TILE = 32;
+        const BASE_PRICE = 500; // $500k uniform plain-city house price
+
+        // Simulation State
+        let grid = [];
+        let stations = []; // Positive sources: { col, row, id }
+        let dumps = [];    // Negative sinks: { col, row, id }
+        let mode = 'add';  // 'add' | 'addDump' | 'remove' | 'probe'
+        let influenceRadius = 8; // Cutoff radius R in grid blocks
+        let stationPower = 1600; // +k in $k at r = 1 block (+$1.6M)
+        let dumpPower = 800;     // -k in $k at r = 1 block (-$800k)
+
+        // Layer Visibility Flags
+        let showHeatmap = true;
+        let showContours = true;
+        let showVectors = false;
+        let showLines = true;
+
+        // Hover / Inspected Tile State
+        let hoverTile = null;
+        let pinnedTile = null;
+        let animFrame = 0;
+
+        // UI DOM References
+        const modeAddBtn = document.getElementById('modeAddBtn');
+        const modeAddDumpBtn = document.getElementById('modeAddDumpBtn');
+        const modeRemoveBtn = document.getElementById('modeRemoveBtn');
+        const modeProbeBtn = document.getElementById('modeProbeBtn');
+        const radiusSlider = document.getElementById('radiusSlider');
+        const radiusValue = document.getElementById('radiusValue');
+        const powerSlider = document.getElementById('powerSlider');
+        const powerValue = document.getElementById('powerValue');
+        const dumpPowerSlider = document.getElementById('dumpPowerSlider');
+        const dumpPowerValue = document.getElementById('dumpPowerValue');
+        const demoBtn = document.getElementById('demoBtn');
+        const dipoleBtn = document.getElementById('dipoleBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const toggleHeatmapBtn = document.getElementById('toggleHeatmapBtn');
+        const toggleContoursBtn = document.getElementById('toggleContoursBtn');
+        const toggleVectorsBtn = document.getElementById('toggleVectorsBtn');
+        const toggleLinesBtn = document.getElementById('toggleLinesBtn');
+        const statusMessage = document.getElementById('statusMessage');
+
+        const statStations = document.getElementById('statStations');
+        const statAvg = document.getElementById('statAvg');
+        const statPeak = document.getElementById('statPeak');
+        const statProbe = document.getElementById('statProbe');
+
+        // -------------------------------------------------------------------------
+        // 1. CITY MAP GENERATION (Deterministic Plain Pixel City)
+        // -------------------------------------------------------------------------
+        function generateCity() {
+            grid = [];
+            const roadRows = new Set([4, 9]);
+            const roadCols = new Set([5, 11, 17]);
+
+            for (let r = 0; r < ROWS; r++) {
+                const rowArr = [];
+                for (let c = 0; c < COLS; c++) {
+                    const isRoadRow = roadRows.has(r);
+                    const isRoadCol = roadCols.has(c);
+                    let type = 'house';
+
+                    if (isRoadRow && isRoadCol) {
+                        type = 'intersection';
+                    } else if (isRoadRow) {
+                        type = 'road_h';
+                    } else if (isRoadCol) {
+                        type = 'road_v';
+                    } else {
+                        // Deterministic parks for organic city texture
+                        const hash = (r * 31 + c * 17) % 29;
+                        if (hash === 3 || hash === 19) {
+                            type = 'park';
+                        }
+                    }
+
+                    rowArr.push({
+                        col: c,
+                        row: r,
+                        type: type,
+                        price: BASE_PRICE,
+                        targetPrice: BASE_PRICE,
+                        variant: (r * 7 + c * 13) % 4,
+                        hasStation: false,
+                        hasDump: false
+                    });
+                }
+                grid.push(rowArr);
+            }
+        }
+
+        // -------------------------------------------------------------------------
+        // 2. INVERSE-SQUARE FIELD CALCULATION & SUPERPOSITION (NO MIN/MAX CAP)
+        // -------------------------------------------------------------------------
+        function computePriceAt(x, y) {
+            let total = BASE_PRICE;
+
+            // Positive MTR Station sources (+k / r^2)
+            for (let i = 0; i < stations.length; i++) {
+                const st = stations[i];
+                const dx = x - st.col;
+                const dy = y - st.row;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist <= influenceRadius) {
+                    const effectiveDist = Math.max(1, dist);
+                    total += stationPower / (effectiveDist * effectiveDist);
+                }
+            }
+
+            // Negative Garbage Dump sinks (-k_dump / r^2)
+            for (let i = 0; i < dumps.length; i++) {
+                const dp = dumps[i];
+                const dx = x - dp.col;
+                const dy = y - dp.row;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist <= influenceRadius) {
+                    const effectiveDist = Math.max(1, dist);
+                    total -= dumpPower / (effectiveDist * effectiveDist);
+                }
+            }
+
+            return total;
+        }
+
+        function recalculateField() {
+            let sum = 0;
+            let count = 0;
+            let peak = -Infinity;
+            let lowest = Infinity;
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = grid[r][c];
+                    tile.targetPrice = computePriceAt(c, r);
+                    if (tile.type === 'house' || tile.hasStation || tile.hasDump) {
+                        sum += tile.targetPrice;
+                        count++;
+                        if (tile.targetPrice > peak) peak = tile.targetPrice;
+                        if (tile.targetPrice < lowest) lowest = tile.targetPrice;
+                    }
+                }
+            }
+
+            statStations.textContent = `${stations.length} / ${dumps.length}`;
+            statAvg.textContent = formatPrice(count > 0 ? sum / count : BASE_PRICE);
+            statPeak.textContent = count > 0
+                ? `${formatPrice(lowest)} / ${formatPrice(peak)}`
+                : `${formatPrice(BASE_PRICE)} / ${formatPrice(BASE_PRICE)}`;
+            updateProbeTelemetry();
+        }
+
+        function formatPrice(kValue) {
+            const sign = kValue < 0 ? '-' : '';
+            const absVal = Math.abs(kValue);
+            if (absVal >= 1000) {
+                return sign + '$' + (absVal / 1000).toFixed(2) + 'M';
+            }
+            return sign + '$' + Math.round(absVal) + 'k';
+        }
+
+        function getBuildingTier(price) {
+            if (price < 420) return { name: 'Run-Down Shack', tier: 0 };
+            if (price < 580) return { name: 'Plain Cottage', tier: 1 };
+            if (price < 800) return { name: 'Townhouse', tier: 2 };
+            if (price < 1200) return { name: 'Mid-Rise Apt', tier: 3 };
+            if (price < 1800) return { name: 'High-Rise Tower', tier: 4 };
+            return { name: 'Luxury Skyscraper', tier: 5 };
+        }
+
+        // Scalar field color mapping supporting negative/depressed to super-high values
+        function getHeatmapColor(price) {
+            const delta = price - BASE_PRICE;
+
+            // Negative field zone (Garbage Dump depression)
+            if (delta < -10) {
+                const negT = Math.min(1, Math.abs(delta) / 600);
+                const r = Math.round(99 - 20 * negT);
+                const g = Math.round(102 - 62 * negT);
+                const b = Math.round(241 - 15 * negT);
+                return `rgba(${r}, ${g}, ${b}, ${0.22 + negT * 0.42})`;
+            }
+
+            // Positive field zone (MTR boost)
+            const t = Math.max(0, Math.min(1, delta / 1800));
+            if (t <= 0.01) {
+                return 'rgba(59, 130, 246, 0.14)';
+            }
+
+            let r, g, b;
+            if (t < 0.33) {
+                const k = t / 0.33;
+                r = Math.round(59 + (16 - 59) * k);
+                g = Math.round(130 + (185 - 130) * k);
+                b = Math.round(246 + (129 - 246) * k);
+            } else if (t < 0.66) {
+                const k = (t - 0.33) / 0.33;
+                r = Math.round(16 + (250 - 16) * k);
+                g = Math.round(185 + (204 - 185) * k);
+                b = Math.round(129 + (21 - 129) * k);
+            } else {
+                const k = (t - 0.66) / 0.34;
+                r = Math.round(250 + (244 - 250) * k);
+                g = Math.round(204 + (63 - 204) * k);
+                b = Math.round(21 + (94 - 21) * k);
+            }
+            return `rgba(${r}, ${g}, ${b}, 0.48)`;
+        }
+
+        // -------------------------------------------------------------------------
+        // 3. INTERACTIVE SOURCE PLACEMENT & REMOVAL
+        // -------------------------------------------------------------------------
+        function addMTRStation(col, row) {
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+            const tile = grid[row][col];
+
+            if (tile.hasStation) {
+                setStatus(`Station already exists at (${col + 1}, ${row + 1}).`);
+                return;
+            }
+            if (tile.hasDump) {
+                dumps = dumps.filter(d => !(d.col === col && d.row === row));
+                tile.hasDump = false;
+            }
+
+            tile.hasStation = true;
+            stations.push({ col, row, id: stations.length + 1 });
+            recalculateField();
+            setStatus(`Built MTR Station #${stations.length} (+k) at (${col + 1}, ${row + 1})!`);
+        }
+
+        function addGarbageDump(col, row) {
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+            const tile = grid[row][col];
+
+            if (tile.hasDump) {
+                setStatus(`Garbage Dump already exists at (${col + 1}, ${row + 1}).`);
+                return;
+            }
+            if (tile.hasStation) {
+                stations = stations.filter(s => !(s.col === col && s.row === row));
+                tile.hasStation = false;
+            }
+
+            tile.hasDump = true;
+            dumps.push({ col, row, id: dumps.length + 1 });
+            recalculateField();
+            setStatus(`Placed Garbage Dump #${dumps.length} (-k) at (${col + 1}, ${row + 1})!`);
+        }
+
+        function removeSource(col, row) {
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+            const tile = grid[row][col];
+
+            if (tile.hasStation) {
+                tile.hasStation = false;
+                stations = stations.filter(s => !(s.col === col && s.row === row));
+                recalculateField();
+                setStatus(`Removed MTR Station at (${col + 1}, ${row + 1}).`);
+                return;
+            }
+            if (tile.hasDump) {
+                tile.hasDump = false;
+                dumps = dumps.filter(d => !(d.col === col && d.row === row));
+                recalculateField();
+                setStatus(`Removed Garbage Dump at (${col + 1}, ${row + 1}).`);
+                return;
+            }
+
+            setStatus('No MTR station or garbage dump on that block.');
+        }
+
+        function setStatus(msg) {
+            statusMessage.textContent = msg;
+        }
+
+        function updateProbeTelemetry() {
+            const target = hoverTile || pinnedTile;
+            if (!target) {
+                statProbe.textContent = 'Hover / Tap City';
+                return;
+            }
+            const tile = grid[target.row][target.col];
+            const tierInfo = tile.hasStation
+                ? 'MTR Station (+k)'
+                : tile.hasDump
+                    ? 'Garbage Dump (-k)'
+                    : tile.type === 'house'
+                        ? getBuildingTier(tile.price).name
+                        : tile.type === 'park'
+                            ? 'City Park'
+                            : 'Road';
+
+            // Find distance to nearest source (station or dump)
+            let minDistStr = '';
+            let nearestDist = Infinity;
+            let nearestLabel = '';
+            for (const st of stations) {
+                const d = Math.hypot(target.col - st.col, target.row - st.row);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearestLabel = 'MTR';
+                }
+            }
+            for (const dp of dumps) {
+                const d = Math.hypot(target.col - dp.col, target.row - dp.row);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearestLabel = 'Dump';
+                }
+            }
+            if (nearestDist < Infinity) {
+                minDistStr = ` • r=${nearestDist.toFixed(1)} (${nearestLabel})`;
+            }
+            statProbe.textContent = `${formatPrice(tile.price)}${minDistStr} (${tierInfo})`;
+        }
+
+        // -------------------------------------------------------------------------
+        // 4. PIXEL ART RENDERING ENGINE
+        // -------------------------------------------------------------------------
+        function drawTileBase(tile) {
+            const px = tile.col * TILE;
+            const py = tile.row * TILE;
+
+            if (tile.type === 'road_h' || tile.type === 'road_v' || tile.type === 'intersection') {
+                // Asphalt road
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(px, py, TILE, TILE);
+
+                // Sidewalk borders
+                ctx.fillStyle = '#475569';
+                if (tile.type === 'road_h') {
+                    ctx.fillRect(px, py, TILE, 3);
+                    ctx.fillRect(px, py + TILE - 3, TILE, 3);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(px + 4, py + 15, 8, 2);
+                    ctx.fillRect(px + 20, py + 15, 8, 2);
+                } else if (tile.type === 'road_v') {
+                    ctx.fillRect(px, py, 3, TILE);
+                    ctx.fillRect(px + TILE - 3, py, 3, TILE);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(px + 15, py + 4, 2, 8);
+                    ctx.fillRect(px + 15, py + 20, 2, 8);
+                } else {
+                    ctx.fillStyle = '#64748b';
+                    ctx.fillRect(px + 6, py + 2, 2, 4);
+                    ctx.fillRect(px + 14, py + 2, 2, 4);
+                    ctx.fillRect(px + 22, py + 2, 2, 4);
+                }
+            } else if (tile.type === 'park') {
+                // Grassy pixel park
+                ctx.fillStyle = '#14532d';
+                ctx.fillRect(px, py, TILE, TILE);
+                ctx.fillStyle = '#166534';
+                ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+
+                // Pixel trees
+                const treeOffsets = [[8, 9], [20, 18]];
+                for (const [tx, ty] of treeOffsets) {
+                    ctx.fillStyle = '#713f12';
+                    ctx.fillRect(px + tx + 2, py + ty + 5, 3, 4);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(px + tx, py + ty, 7, 6);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(px + tx + 1, py + ty + 1, 3, 2);
+                }
+            } else {
+                // Grass lot base
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(px, py, TILE, TILE);
+                ctx.fillStyle = '#0f172a';
+                ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+            }
+
+            // Scalar Heatmap Overlay
+            if (showHeatmap) {
+                ctx.fillStyle = getHeatmapColor(tile.price);
+                ctx.fillRect(px, py, TILE, TILE);
+            }
+
+            // Draw pixel building, MTR station, or Garbage Dump
+            if (tile.hasStation) {
+                drawMTRStation(px, py, animFrame);
+            } else if (tile.hasDump) {
+                drawGarbageDump(px, py, animFrame);
+            } else if (tile.type === 'house') {
+                drawBuilding(tile, px, py);
+            }
+        }
+
+        function drawBuilding(tile, px, py) {
+            const { tier } = getBuildingTier(tile.price);
+            const v = tile.variant;
+
+            if (tier === 0) {
+                // Tier 0: Run-Down Shack (depressed by negative Garbage Dump field)
+                ctx.fillStyle = '#44403c';
+                ctx.fillRect(px + 7, py + 15, 18, 12);
+                ctx.fillStyle = '#292524';
+                ctx.fillRect(px + 6, py + 12, 20, 4);
+                ctx.fillStyle = '#57534e';
+                ctx.fillRect(px + 10, py + 13, 7, 3);
+                ctx.fillStyle = '#1c1917';
+                ctx.fillRect(px + 10, py + 18, 4, 4);
+                ctx.fillRect(px + 18, py + 20, 4, 7);
+            } else if (tier === 1) {
+                // Tier 1: Plain Cottage ($500k baseline)
+                const wallColors = ['#cbd5e1', '#e2e8f0', '#bfdbfe', '#ddd6fe'];
+                const roofColors = ['#475569', '#3b82f6', '#64748b', '#4f46e5'];
+                ctx.fillStyle = wallColors[v];
+                ctx.fillRect(px + 7, py + 14, 18, 13);
+                ctx.fillStyle = roofColors[v];
+                ctx.fillRect(px + 5, py + 10, 22, 5);
+                ctx.fillRect(px + 8, py + 7, 16, 3);
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(px + 10, py + 17, 4, 4);
+                ctx.fillRect(px + 18, py + 17, 4, 4);
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(px + 14, py + 21, 4, 6);
+            } else if (tier === 2) {
+                // Tier 2: Townhouse
+                ctx.fillStyle = '#6ee7b7';
+                ctx.fillRect(px + 6, py + 10, 20, 18);
+                ctx.fillStyle = '#059669';
+                ctx.fillRect(px + 5, py + 7, 22, 4);
+                ctx.fillStyle = '#fef08a';
+                for (let wy = 13; wy <= 19; wy += 6) {
+                    ctx.fillRect(px + 9, py + wy, 4, 3);
+                    ctx.fillRect(px + 19, py + wy, 4, 3);
+                }
+            } else if (tier === 3) {
+                // Tier 3: Mid-Rise Apartment
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(px + 6, py + 6, 20, 22);
+                ctx.fillStyle = '#ca8a04';
+                ctx.fillRect(px + 6, py + 4, 20, 3);
+                ctx.fillStyle = '#1e293b';
+                for (let wy = 9; wy <= 21; wy += 5) {
+                    ctx.fillRect(px + 9, py + wy, 3, 3);
+                    ctx.fillRect(px + 14, py + wy, 3, 3);
+                    ctx.fillRect(px + 20, py + wy, 3, 3);
+                }
+            } else if (tier === 4) {
+                // Tier 4: High-Rise Tower
+                ctx.fillStyle = '#fb923c';
+                ctx.fillRect(px + 5, py + 3, 22, 26);
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(px + 8, py + 1, 16, 3);
+                ctx.fillStyle = '#fef9c3';
+                for (let wy = 6; wy <= 22; wy += 4) {
+                    ctx.fillRect(px + 8, py + wy, 4, 2);
+                    ctx.fillRect(px + 14, py + wy, 4, 2);
+                    ctx.fillRect(px + 20, py + wy, 4, 2);
+                }
+            } else {
+                // Tier 5: Luxury Skyscraper (Superposition Peak)
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(px + 5, py + 2, 22, 27);
+                ctx.fillStyle = '#fda4af';
+                ctx.fillRect(px + 7, py + 2, 4, 27);
+                ctx.fillStyle = '#fff1f2';
+                ctx.fillRect(px + 15, py - 2, 2, 4);
+                ctx.fillStyle = '#fef08a';
+                for (let wy = 5; wy <= 23; wy += 4) {
+                    ctx.fillRect(px + 9, py + wy, 4, 2);
+                    ctx.fillRect(px + 15, py + wy, 4, 2);
+                    ctx.fillRect(px + 21, py + wy, 4, 2);
+                }
+            }
+        }
+
+        function drawMTRStation(px, py, frame) {
+            const pulse = Math.sin(frame * 0.08) * 2;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 2 - pulse * 0.5, py + 2 - pulse * 0.5, TILE - 4 + pulse, TILE - 4 + pulse);
+
+            ctx.fillStyle = '#be123c';
+            ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 8);
+            ctx.fillStyle = '#ffe4e6';
+            ctx.fillRect(px + 6, py + 6, TILE - 12, TILE - 12);
+
+            // Pixel "M" emblem
+            ctx.fillStyle = '#e11d48';
+            ctx.fillRect(px + 9, py + 10, 3, 12);
+            ctx.fillRect(px + 20, py + 10, 3, 12);
+            ctx.fillRect(px + 12, py + 12, 3, 4);
+            ctx.fillRect(px + 17, py + 12, 3, 4);
+            ctx.fillRect(px + 15, py + 14, 2, 4);
+            ctx.restore();
+        }
+
+        function drawGarbageDump(px, py, frame) {
+            const pulse = Math.sin(frame * 0.07) * 1.5;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(132, 204, 22, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 2 - pulse * 0.5, py + 2 - pulse * 0.5, TILE - 4 + pulse, TILE - 4 + pulse);
+
+            // Concrete yard & hazard stripes
+            ctx.fillStyle = '#365314';
+            ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 8);
+            ctx.fillStyle = '#eab308';
+            ctx.fillRect(px + 5, py + 23, 5, 3);
+            ctx.fillRect(px + 13, py + 23, 5, 3);
+            ctx.fillRect(px + 21, py + 23, 5, 3);
+
+            // Pixel trash mound
+            ctx.fillStyle = '#65a30d';
+            ctx.fillRect(px + 7, py + 14, 18, 8);
+            ctx.fillStyle = '#4d7c0f';
+            ctx.fillRect(px + 10, py + 10, 12, 5);
+            ctx.fillStyle = '#a3e635';
+            ctx.fillRect(px + 13, py + 8, 6, 3);
+
+            // Animated rising stink pixels
+            const drift = Math.floor((frame * 0.12) % 6);
+            ctx.fillStyle = 'rgba(190, 242, 100, 0.85)';
+            ctx.fillRect(px + 10, py + 7 - drift, 2, 2);
+            ctx.fillRect(px + 19, py + 9 - ((drift + 3) % 6), 2, 2);
+            ctx.restore();
+        }
+
+        function drawMTRLinesAndTrains(frame) {
+            if (!showLines || stations.length < 2) return;
+
+            ctx.save();
+            for (let i = 0; i < stations.length - 1; i++) {
+                const a = stations[i];
+                const b = stations[i + 1];
+                const ax = a.col * TILE + TILE / 2;
+                const ay = a.row * TILE + TILE / 2;
+                const bx = b.col * TILE + TILE / 2;
+                const by = b.row * TILE + TILE / 2;
+
+                // Dark rail track outline
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(bx, by);
+                ctx.stroke();
+
+                // Bright transit line
+                ctx.strokeStyle = '#fb7185';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(bx, by);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Animated pixel MTR train shuttle
+                const cycle = ((frame * 0.012 + i * 0.37) % 2);
+                const t = cycle <= 1 ? cycle : 2 - cycle;
+                const tx = ax + (bx - ax) * t;
+                const ty = ay + (by - ay) * t;
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(tx - 5, ty - 3, 10, 6);
+                ctx.fillStyle = '#e11d48';
+                ctx.fillRect(tx - 4, ty - 1, 8, 2);
+            }
+            ctx.restore();
+        }
+
+        function drawEquipotentialRings() {
+            if (!showContours || (stations.length === 0 && dumps.length === 0)) return;
+
+            ctx.save();
+            // Positive MTR inverse-square rings
+            for (const st of stations) {
+                const cx = st.col * TILE + TILE / 2;
+                const cy = st.row * TILE + TILE / 2;
+
+                const ringRadii = [1, 2, 3, 4];
+                for (let idx = 0; idx < ringRadii.length; idx++) {
+                    const rBlocks = ringRadii[idx];
+                    if (rBlocks > influenceRadius) continue;
+
+                    const radPx = rBlocks * TILE;
+                    ctx.strokeStyle = idx === 0
+                        ? 'rgba(251, 113, 133, 0.8)'
+                        : 'rgba(250, 204, 21, 0.5)';
+                    ctx.lineWidth = idx === 0 ? 2 : 1.5;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, radPx, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+                    ctx.font = 'bold 9px monospace';
+                    const ratioLabel = rBlocks === 1 ? '1x' : `1/${rBlocks * rBlocks}`;
+                    ctx.fillText(ratioLabel, cx + radPx - 14, cy - 2);
+                }
+
+                // Cutoff boundary R
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(cx, cy, influenceRadius * TILE, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Negative Garbage Dump inverse-square rings
+            for (const dp of dumps) {
+                const cx = dp.col * TILE + TILE / 2;
+                const cy = dp.row * TILE + TILE / 2;
+
+                const ringRadii = [1, 2, 3];
+                for (let idx = 0; idx < ringRadii.length; idx++) {
+                    const rBlocks = ringRadii[idx];
+                    if (rBlocks > influenceRadius) continue;
+
+                    const radPx = rBlocks * TILE;
+                    ctx.strokeStyle = idx === 0
+                        ? 'rgba(163, 230, 53, 0.8)'
+                        : 'rgba(129, 140, 248, 0.55)';
+                    ctx.lineWidth = idx === 0 ? 2 : 1.5;
+                    ctx.setLineDash([3, 4]);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, radPx, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(190, 242, 100, 0.9)';
+                    ctx.font = 'bold 9px monospace';
+                    const ratioLabel = rBlocks === 1 ? '-1x' : `-1/${rBlocks * rBlocks}`;
+                    ctx.fillText(ratioLabel, cx + radPx - 18, cy + 9);
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawGradientVectors() {
+            if (!showVectors || (stations.length === 0 && dumps.length === 0)) return;
+
+            ctx.save();
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = grid[r][c];
+                    if (tile.hasStation || tile.hasDump) continue;
+
+                    const pLeft = c > 0 ? grid[r][c - 1].price : tile.price;
+                    const pRight = c < COLS - 1 ? grid[r][c + 1].price : tile.price;
+                    const pUp = r > 0 ? grid[r - 1][c].price : tile.price;
+                    const pDown = r < ROWS - 1 ? grid[r + 1][c].price : tile.price;
+
+                    const gx = (pRight - pLeft) * 0.5;
+                    const gy = (pDown - pUp) * 0.5;
+                    const mag = Math.hypot(gx, gy);
+
+                    if (mag < 3) continue;
+
+                    const nx = gx / mag;
+                    const ny = gy / mag;
+                    const len = Math.min(12, 4 + Math.log10(mag + 1) * 3.5);
+
+                    const cx = c * TILE + TILE / 2;
+                    const cy = r * TILE + TILE / 2;
+                    const ex = cx + nx * len;
+                    const ey = cy + ny * len;
+
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - nx * (len * 0.4), cy - ny * (len * 0.4));
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+
+                    // Arrowhead
+                    const angle = Math.atan2(ny, nx);
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.moveTo(ex, ey);
+                    ctx.lineTo(ex - 4 * Math.cos(angle - 0.5), ey - 4 * Math.sin(angle - 0.5));
+                    ctx.lineTo(ex - 4 * Math.cos(angle + 0.5), ey - 4 * Math.sin(angle + 0.5));
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawHoverCursor() {
+            const active = hoverTile || pinnedTile;
+            if (!active) return;
+
+            const { col, row } = active;
+            const px = col * TILE;
+            const py = row * TILE;
+            const tile = grid[row][col];
+
+            ctx.save();
+            // Preview influence radius when placing MTR or Dump
+            if (mode === 'add' && !tile.hasStation) {
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.arc(px + TILE / 2, py + TILE / 2, influenceRadius * TILE, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            } else if (mode === 'addDump' && !tile.hasDump) {
+                ctx.strokeStyle = 'rgba(132, 204, 22, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.arc(px + TILE / 2, py + TILE / 2, influenceRadius * TILE, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Tile highlight border
+            ctx.strokeStyle = mode === 'remove'
+                ? '#f87171'
+                : mode === 'addDump'
+                    ? '#a3e635'
+                    : '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
+
+            // Floating pixel price badge
+            const label = formatPrice(tile.price);
+            ctx.font = 'bold 11px monospace';
+            const textW = ctx.measureText(label).width;
+            const boxW = textW + 10;
+            const boxH = 18;
+            let bx = px + TILE / 2 - boxW / 2;
+            let by = py - boxH - 4;
+            if (by < 4) by = py + TILE + 4;
+            bx = Math.max(4, Math.min(canvas.width - boxW - 4, bx));
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            ctx.fillRect(bx, by, boxW, boxH);
+            ctx.strokeStyle = tile.price < BASE_PRICE ? '#a3e635' : '#38bdf8';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by, boxW, boxH);
+
+            ctx.fillStyle = tile.price < BASE_PRICE ? '#bef264' : '#f8fafc';
+            ctx.fillText(label, bx + 5, by + 13);
+            ctx.restore();
+        }
+
+        function render() {
+            animFrame++;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Smoothly animate tile price transitions
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = grid[r][c];
+                    tile.price += (tile.targetPrice - tile.price) * 0.22;
+                    drawTileBase(tile);
+                }
+            }
+
+            drawEquipotentialRings();
+            drawMTRLinesAndTrains(animFrame);
+            drawGradientVectors();
+            drawHoverCursor();
+
+            requestAnimationFrame(render);
+        }
+
+        // -------------------------------------------------------------------------
+        // 5. POINTER & UI EVENT HANDLERS
+        // -------------------------------------------------------------------------
+        function getTileFromEvent(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const x = (clientX - rect.left) * scaleX;
+            const y = (clientY - rect.top) * scaleY;
+            const col = Math.floor(x / TILE);
+            const row = Math.floor(y / TILE);
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
+            return { col, row };
+        }
+
+        function handleCanvasAction(tilePos) {
+            if (!tilePos) return;
+            pinnedTile = tilePos;
+            if (mode === 'add') {
+                addMTRStation(tilePos.col, tilePos.row);
+            } else if (mode === 'addDump') {
+                addGarbageDump(tilePos.col, tilePos.row);
+            } else if (mode === 'remove') {
+                removeSource(tilePos.col, tilePos.row);
+            } else {
+                const tile = grid[tilePos.row][tilePos.col];
+                setStatus(`Block (${tilePos.col + 1}, ${tilePos.row + 1}): House price is ${formatPrice(tile.price)}.`);
+            }
+            updateProbeTelemetry();
+        }
+
+        canvas.addEventListener('mousemove', (e) => {
+            hoverTile = getTileFromEvent(e);
+            updateProbeTelemetry();
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            hoverTile = null;
+            updateProbeTelemetry();
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            const pos = getTileFromEvent(e);
+            hoverTile = pos;
+            handleCanvasAction(pos);
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const pos = getTileFromEvent(e);
+            hoverTile = pos;
+            handleCanvasAction(pos);
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            hoverTile = getTileFromEvent(e);
+            updateProbeTelemetry();
+        }, { passive: false });
+
+        // Mode switcher styling helper
+        function updateModeButtons() {
+            const activeMap = {
+                add: 'bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-500/25 border-rose-400/40',
+                addDump: 'bg-lime-600 hover:bg-lime-500 text-white shadow-lg shadow-lime-500/25 border-lime-400/40',
+                remove: 'bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-500/25 border-amber-400/40',
+                probe: 'bg-sky-600 hover:bg-sky-500 text-white shadow-lg shadow-sky-500/25 border-sky-400/40'
+            };
+            const inactiveClass = 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600';
+
+            const entries = [
+                ['add', modeAddBtn],
+                ['addDump', modeAddDumpBtn],
+                ['remove', modeRemoveBtn],
+                ['probe', modeProbeBtn]
+            ];
+
+            for (const [key, btn] of entries) {
+                btn.className = `flex-1 sm:flex-none px-3.5 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-colors border flex items-center justify-center gap-1.5 ${
+                    mode === key ? activeMap[key] : inactiveClass
+                }`;
+            }
+        }
+
+        modeAddBtn.addEventListener('click', () => {
+            mode = 'add';
+            updateModeButtons();
+            setStatus('Mode: Click or tap any block to place an MTR Station (+k).');
+        });
+
+        modeAddDumpBtn.addEventListener('click', () => {
+            mode = 'addDump';
+            updateModeButtons();
+            setStatus('Mode: Click or tap any block to place a Garbage Dump (-k).');
+        });
+
+        modeRemoveBtn.addEventListener('click', () => {
+            mode = 'remove';
+            updateModeButtons();
+            setStatus('Mode: Click or tap an existing MTR Station or Garbage Dump to remove it.');
+        });
+
+        modeProbeBtn.addEventListener('click', () => {
+            mode = 'probe';
+            updateModeButtons();
+            setStatus('Mode: Click or tap any tile to inspect its exact field value.');
+        });
+
+        radiusSlider.addEventListener('input', (e) => {
+            influenceRadius = parseInt(e.target.value, 10);
+            radiusValue.textContent = `${influenceRadius} blocks`;
+            recalculateField();
+        });
+
+        powerSlider.addEventListener('input', (e) => {
+            stationPower = parseInt(e.target.value, 10);
+            powerValue.textContent = `+${formatPrice(stationPower)} @ r=1`;
+            recalculateField();
+        });
+
+        dumpPowerSlider.addEventListener('input', (e) => {
+            dumpPower = parseInt(e.target.value, 10);
+            dumpPowerValue.textContent = `-${formatPrice(dumpPower)} @ r=1`;
+            recalculateField();
+        });
+
+        // Preset Demos & Reset
+        demoBtn.addEventListener('click', () => {
+            generateCity();
+            stations = [];
+            dumps = [];
+            addMTRStation(8, 6);
+            addMTRStation(14, 7);
+            setStatus('Hub Demo: Two nearby MTR stations overlap via positive superposition!');
+        });
+
+        dipoleBtn.addEventListener('click', () => {
+            generateCity();
+            stations = [];
+            dumps = [];
+            addMTRStation(7, 6);
+            addGarbageDump(16, 7);
+            if (!showVectors) {
+                toggleVectorsBtn.click();
+            }
+            setStatus('Dipole Demo: MTR (+k) and Garbage Dump (-k) create opposing fields with gradient arrows pointing from dump to station!');
+        });
+
+        resetBtn.addEventListener('click', () => {
+            stations = [];
+            dumps = [];
+            pinnedTile = null;
+            generateCity();
+            recalculateField();
+            setStatus('City reset to a uniform $500k baseline field.');
+        });
+
+        // Layer Toggle Buttons
+        toggleHeatmapBtn.addEventListener('click', () => {
+            showHeatmap = !showHeatmap;
+            toggleHeatmapBtn.textContent = `Heatmap: ${showHeatmap ? 'ON' : 'OFF'}`;
+            toggleHeatmapBtn.className = showHeatmap
+                ? 'px-3 py-1.5 rounded-md font-semibold bg-emerald-600/20 text-emerald-300 border border-emerald-500/50 transition-colors'
+                : 'px-3 py-1.5 rounded-md font-semibold bg-slate-700/60 text-slate-400 border border-slate-600 transition-colors';
+        });
+
+        toggleContoursBtn.addEventListener('click', () => {
+            showContours = !showContours;
+            toggleContoursBtn.innerHTML = `1/r&sup2; Rings: ${showContours ? 'ON' : 'OFF'}`;
+            toggleContoursBtn.className = showContours
+                ? 'px-3 py-1.5 rounded-md font-semibold bg-amber-600/20 text-amber-300 border border-amber-500/50 transition-colors'
+                : 'px-3 py-1.5 rounded-md font-semibold bg-slate-700/60 text-slate-400 border border-slate-600 transition-colors';
+        });
+
+        toggleVectorsBtn.addEventListener('click', () => {
+            showVectors = !showVectors;
+            toggleVectorsBtn.innerHTML = `Gradient (&nabla;P): ${showVectors ? 'ON' : 'OFF'}`;
+            toggleVectorsBtn.className = showVectors
+                ? 'px-3 py-1.5 rounded-md font-semibold bg-sky-600/20 text-sky-300 border border-sky-500/50 transition-colors'
+                : 'px-3 py-1.5 rounded-md font-semibold bg-slate-700/60 text-slate-400 border border-slate-600 transition-colors';
+        });
+
+        toggleLinesBtn.addEventListener('click', () => {
+            showLines = !showLines;
+            toggleLinesBtn.textContent = `MTR Lines: ${showLines ? 'ON' : 'OFF'}`;
+            toggleLinesBtn.className = showLines
+                ? 'px-3 py-1.5 rounded-md font-semibold bg-rose-600/20 text-rose-300 border border-rose-500/50 transition-colors'
+                : 'px-3 py-1.5 rounded-md font-semibold bg-slate-700/60 text-slate-400 border border-slate-600 transition-colors';
+        });
+
+        // Start Simulator on Window Load
+        window.onload = function () {
+            generateCity();
+            recalculateField();
+            render();
+        };
+    </script>
+</body>
+</html>
